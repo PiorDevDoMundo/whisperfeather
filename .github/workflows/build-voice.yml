@@ -1,8 +1,8 @@
-name: Build Feather Voz (Windows)
+name: Build WhisperFeather (Windows)
 
-# Builds the Windows installer of Feather with voice (hold the shortcut to talk) on every push that
+# Builds the Windows installer of WhisperFeather, Feather with voice, (hold the shortcut to talk) on every push that
 # touches the desktop app, or on demand from the Actions tab. The installer is kept as a workflow
-# artifact and published to the rolling `feather-voz-latest` prerelease, so it can be downloaded
+# artifact and published to the rolling `whisperfeather-latest` prerelease, so it can be downloaded
 # from the repository's Releases page. The tag deliberately does not start with "v": the upstream
 # release workflows run on `v*` tags.
 on:
@@ -86,25 +86,25 @@ jobs:
       - name: Collect installer
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe "$GITHUB_WORKSPACE/out/Feather-Voz-windows-x64-setup.exe"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "$GITHUB_WORKSPACE/out/WhisperFeather-windows-x64-setup.exe"
           ls -l "$GITHUB_WORKSPACE/out"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Feather-Voz-windows-x64
+          name: WhisperFeather-windows-x64
           path: out/*.exe
           if-no-files-found: error
 
-      - name: Publish to the feather-voz-latest prerelease
+      - name: Publish to the whisperfeather-latest prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: .
         run: |
-          tag=feather-voz-latest
+          tag=whisperfeather-latest
           gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create "$tag" out/Feather-Voz-windows-x64-setup.exe \
+          gh release create "$tag" out/WhisperFeather-windows-x64-setup.exe \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --prerelease \
-            --title "Feather Voz (Windows), build ${GITHUB_RUN_NUMBER}" \
-            --notes "Feather with voice: hold the shortcut, speak your instruction, and release. Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."
+            --title "WhisperFeather (Windows), build ${GITHUB_RUN_NUMBER}" \
+            --notes "WhisperFeather, Feather with voice: hold the shortcut, speak your instruction, and release. Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."
