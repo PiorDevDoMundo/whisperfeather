@@ -12,6 +12,7 @@ mod providers;
 mod reply_sync;
 mod settings;
 mod shell;
+mod voice;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -108,6 +109,10 @@ pub fn run() {
             commands::prompt_insert,
             commands::prompt_open_settings,
             commands::panel_resize,
+            voice::voice_info,
+            voice::voice_download,
+            voice::voice_cancel_download,
+            voice::voice_delete_model,
         ])
         .build(tauri::generate_context!())
         .expect("Feather failed to start")

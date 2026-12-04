@@ -95,6 +95,27 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Pasted", "Colado"),
     ("A new version of Feather is being published. Try again in a few minutes.", "Uma nova versão do Feather está sendo publicada. Tente de novo em alguns minutos."),
     ("Feather could not reach the update server. Check your connection and try again.", "O Feather não conseguiu falar com o servidor de atualizações. Confira sua conexão e tente de novo."),
+    // Talking to Feather
+    ("Unknown voice model.", "Modelo de voz desconhecido."),
+    ("Feather could not find a folder to keep voice models in.", "O Feather não encontrou uma pasta para guardar os modelos de voz."),
+    ("Feather could not save the voice model: {error}", "O Feather não conseguiu salvar o modelo de voz: {error}"),
+    ("The voice model could not be downloaded: {error}", "Não foi possível baixar o modelo de voz: {error}"),
+    ("the connection stopped responding", "a conexão parou de responder"),
+    ("the file arrived damaged. Try again.", "o arquivo chegou corrompido. Tente de novo."),
+    ("Feather could not delete the voice model: {error}", "O Feather não conseguiu apagar o modelo de voz: {error}"),
+    ("The voice model could not be loaded: {error}", "Não foi possível carregar o modelo de voz: {error}"),
+    ("Feather could not understand the audio: {error}", "O Feather não conseguiu entender o áudio: {error}"),
+    ("Feather could not start speech recognition.", "O Feather não conseguiu iniciar o reconhecimento de voz."),
+    ("The microphone stopped working: {error}", "O microfone parou de funcionar: {error}"),
+    ("The microphone did not start.", "O microfone não iniciou."),
+    ("Feather could not use the microphone: {error}", "O Feather não conseguiu usar o microfone: {error}"),
+    ("Feather could not use the microphone.", "O Feather não conseguiu usar o microfone."),
+    ("Download a voice model in Settings > Voice to talk to Feather.", "Baixe um modelo de voz em Configurações > Voz para falar com o Feather."),
+    ("Feather didn't hear anything. Hold the shortcut while you speak.", "O Feather não ouviu nada. Segure o atalho enquanto fala."),
+    (
+        "This version of Feather, with voice, does not update itself. Install new versions by hand.",
+        "Esta versão do Feather, com voz, não se atualiza sozinha. Instale as novas versões manualmente.",
+    ),
 ];
 
 #[cfg(test)]

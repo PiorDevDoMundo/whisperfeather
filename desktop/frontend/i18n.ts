@@ -227,4 +227,35 @@ export const PT_BR: Record<string, string> = {
   "Thanks for your feedback!": "Obrigado pelo feedback!",
   "It goes straight to the people who build Feather.": "Ele vai direto para quem faz o Feather.",
   Done: "OK",
+  // Talking to Feather
+  Voice: "Voz",
+  "Talk to Feather": "Falar com o Feather",
+  "Hold the shortcut to talk": "Segurar o atalho para falar",
+  "Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.":
+    "Segure {shortcut}, diga o que você quer escrever e solte. Um toque rápido continua abrindo o Feather para digitar.",
+  "Your speech becomes text on this computer, with the same engine as Handy. The audio never leaves it and is discarded as soon as it is transcribed.":
+    "Sua fala vira texto neste computador, com o mesmo motor do Handy. O áudio nunca sai dele e é descartado assim que é transcrito.",
+  "Speech model": "Modelo de voz",
+  "Download a model to start talking. Whisper Small is a good first choice.":
+    "Baixe um modelo para começar a falar. O Whisper Small é uma boa primeira escolha.",
+  "Models are kept in Feather's data folder. The first instruction after a while takes a few seconds longer while the model loads.":
+    "Os modelos ficam na pasta de dados do Feather. A primeira instrução depois de um tempo parado demora alguns segundos a mais enquanto o modelo carrega.",
+  Listening: "Captação",
+  "Language you speak": "Idioma que você fala",
+  "Detect automatically": "Detectar automaticamente",
+  Microphone: "Microfone",
+  "System default": "Padrão do sistema",
+  "Downloading {name}": "Baixando {name}",
+  "Download ({size})": "Baixar ({size})",
+  Delete: "Apagar",
+  "Smallest and fastest. Good for short, clear instructions.": "O menor e mais rápido. Bom para instruções curtas e claras.",
+  "Recommended. Fast on any computer and accurate in Portuguese.": "Recomendado. Rápido em qualquer computador e preciso em português.",
+  "Very fast and accurate in 25 European languages, Portuguese included.": "Muito rápido e preciso em 25 idiomas europeus, incluindo o português.",
+  "Most accurate, in almost any language. Slower without a fast processor.": "O mais preciso, em quase qualquer idioma. Mais lento sem um processador rápido.",
+  "Opening the microphone…": "Abrindo o microfone…",
+  "Listening… release to send": "Ouvindo… solte para enviar",
+  "Turning your words into text…": "Transcrevendo sua fala…",
+  "What Feather heard": "O que o Feather ouviu",
+  "Hold to talk": "Segure para falar",
+  "Hold {shortcut} and speak; release to send": "Segure {shortcut} e fale; solte para enviar",
 };

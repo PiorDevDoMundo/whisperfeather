@@ -133,6 +133,27 @@ button:disabled { cursor: default; }
 .key-hint.highlighted kbd { background: rgb(37 99 235 / .9); color: #fff; }
 .chip:focus-visible, .key-hint:focus-visible, .small-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Talking to Feather: the row that replaces the field while the shortcut is held. */
+.voice-row { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.voice-row[hidden] { display: none; }
+.mic-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.voice-mic { width: 20px; height: 20px; flex: none; color: #ef4444; animation: voice-pulse 1.2s ease-in-out infinite; }
+.voice-row.transcribing .voice-mic { color: var(--accent); animation: none; }
+@keyframes voice-pulse { 50% { opacity: .45; } }
+.voice-meter { display: inline-flex; align-items: center; gap: 3px; height: 22px; }
+.voice-bar { width: 4px; height: 22px; border-radius: 2px; background: #ef4444; transform: scaleY(.15); transition: transform .07s linear; }
+.voice-row.transcribing .voice-bar { background: var(--accent); animation: voice-wave 1s ease-in-out infinite; }
+.voice-row.transcribing .voice-bar:nth-child(2n) { animation-delay: .15s; }
+.voice-row.transcribing .voice-bar:nth-child(3n) { animation-delay: .3s; }
+@keyframes voice-wave { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(.6); } }
+@media (prefers-reduced-motion: reduce) { .voice-mic, .voice-row.transcribing .voice-bar { animation: none; } }
+.voice-label { flex: 1; color: rgb(255 255 255 / .8); font: 17px/24px var(--serif); }
+.panel.talking { border-color: rgb(239 68 68 / .55); }
+.spoken { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: rgb(255 255 255 / .62); font: italic 13px/1.4 var(--serif); }
+.spoken-mic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.hint-mic { width: 11px; height: 11px; }
+.talk-hint { cursor: help; }
+
 .setup { display: flex; align-items: flex-start; gap: 10px; }
 .setup .feather-icon { margin-top: 3px; }
 .setup-text { margin: 0; font: 17px/24px var(--serif); }
@@ -330,3 +351,11 @@ progress.exhausted { accent-color: var(--orange); }
 .feedback-thanks h1 { margin: 0; font-size: 16px; font-weight: 600; }
 .feedback-thanks p { margin: 0 0 4px; }
 .feedback-thanks .check { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--green); color: #fff; font-size: 22px; font-weight: 700; }
+
+/* Settings > Voice */
+.section-icon.voice { background: linear-gradient(#f87171, #dc2626); }
+.voice-model { display: flex; align-items: center; gap: 12px; }
+.voice-model input[type="radio"] { width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
+.voice-model .label { flex: 1; }
+.voice-model progress { width: 120px; }
+.voice-model .actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }

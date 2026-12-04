@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { h, featherIcon, moreIcon, personIcon, rowIcon, sparkleIcon } from "./dom";
+import { h, featherIcon, micIcon, moreIcon, personIcon, rowIcon, sparkleIcon } from "./dom";
 import { formatDate, t } from "./i18n";
 // The original logos, shared with the macOS app (its `ProviderLogos` resources).
 import openAILogo from "../../Sources/Feather/ProviderLogos/openai_logo.svg";
@@ -15,7 +15,7 @@ import claudeLogo from "../../Sources/Feather/ProviderLogos/claude_logo.png";
 const CLAUDE_FALLBACK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 
 type Connection = "openCodeGo" | "openAI" | "claude" | "featherPlus";
-type Section = "general" | "replies" | "connection" | "system";
+type Section = "general" | "replies" | "voice" | "connection" | "system";
 /** The providers set up by pasting an API key. */
 type KeyProvider = "openCodeGo" | "openAI" | "claude";
 
@@ -43,7 +43,16 @@ type Settings = {
   hotkeyRegistered: boolean;
   launchAtLogin: boolean;
   onboardingCompleted: boolean | null;
+  voiceEnabled: boolean;
+  voiceModel: string;
+  voiceLanguage: string;
+  voiceDevice: string;
 };
+
+/** A speech-to-text model, as `voice::models::ModelView`. */
+type VoiceModel = { id: string; name: string; description: string; size: number; installed: boolean; downloading: number | null };
+type VoiceInfo = { models: VoiceModel[]; devices: { id: string; name: string }[] };
+type VoiceDownload = { id: string; downloaded: number; total: number; finished: boolean; error: string | null };
 
 type Credentials = { apiKey: string | null; claudeApiKey: string | null; openaiApiKey: string | null; plusSignedIn: boolean };
 /** Usage is model cost in micro-dollars; it is shown as `percentUsed`, never as money. */
@@ -108,6 +117,9 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   // Set when a Feather Plus account signs in, until its plan is known: then Settings asks once
   // whether to reply with Feather Plus, as the macOS app's `UseFeatherPlusAlert`.
   let offerFeatherPlus = false;
+  /** Settings > Voice: the models and microphones, loaded when the tab opens. */
+  let voiceInfo: VoiceInfo | null = null;
+  let voiceError: string | null = null;
 
   const sidebar = h("nav", { class: "sidebar", "aria-label": t("Feather Settings") });
   const detail = h("main", { class: "detail" });
@@ -133,11 +145,11 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   function sections(): Section[] {
-    return ["general", "replies", "connection", "system"];
+    return ["general", "replies", "voice", "connection", "system"];
   }
 
   function title(item: Section): string {
-    return { general: t("General"), replies: t("Replies"), connection: t("Connection"), system: t("System") }[item];
+    return { general: t("General"), replies: t("Replies"), voice: t("Voice"), connection: t("Connection"), system: t("System") }[item];
   }
 
   /** Until the account has a Feather Plus plan, the sidebar offers Upgrade. */
@@ -168,6 +180,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
                 "aria-current": item === section ? "page" : "false",
                 onclick: () => {
                   section = item;
+                  if (item === "voice") loadVoice();
                   void refreshCredentials();
                 },
               },
@@ -193,7 +206,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       ),
     );
 
-    const views: Record<Section, () => HTMLElement[]> = { general, replies, connection, system };
+    const views: Record<Section, () => HTMLElement[]> = { general, replies, voice, connection, system };
     detail.replaceChildren(h("h1", {}, title(section)), ...views[section]());
   }
 
@@ -344,6 +357,154 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         ]),
       ],
       footnote(t("Applies to every reply. Your instructions above can refine it.")),
+    );
+  }
+
+  // MARK: Voice
+
+  function loadVoice(): void {
+    void invoke<VoiceInfo>("voice_info")
+      .then((info) => {
+        voiceInfo = info;
+        render();
+      })
+      .catch((reason) => {
+        voiceError = String(reason);
+        render();
+      });
+  }
+
+  function megabytes(bytes: number): string {
+    return `${Math.round(bytes / 1_000_000)} MB`;
+  }
+
+  function voice(): HTMLElement[] {
+    const shortcut = info.hotkeys.find((option) => option.id === settings.hotkey)?.label ?? settings.hotkey;
+    const enabled = h("input", {
+      type: "checkbox",
+      id: "voice-enabled",
+      checked: settings.voiceEnabled,
+      onchange: (event) => void set("voiceEnabled", (event.target as HTMLInputElement).checked),
+    });
+    const talk = group(
+      t("Talk to Feather"),
+      [
+        h(
+          "label",
+          { class: "row toggle", for: "voice-enabled" },
+          h(
+            "span",
+            { class: "label" },
+            t("Hold the shortcut to talk"),
+            h("small", {}, t("Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.", { shortcut })),
+          ),
+          enabled,
+        ),
+      ],
+      footnote(t("Your speech becomes text on this computer, with the same engine as Handy. The audio never leaves it and is discarded as soon as it is transcribed.")),
+    );
+    if (!voiceInfo) {
+      return [talk, group(t("Speech model"), [h("div", { class: "row" }, voiceError ? error(voiceError) : h("span", { class: "spinner", "aria-hidden": "true" }))])];
+    }
+    const installed = voiceInfo.models.filter((model) => model.installed);
+    const rows = voiceInfo.models.map((model) => voiceModelRow(model));
+    const modelFoot = voiceError
+      ? error(voiceError)
+      : installed.length === 0
+        ? footnote(t("Download a model to start talking. Whisper Small is a good first choice."))
+        : footnote(t("Models are kept in Feather's data folder. The first instruction after a while takes a few seconds longer while the model loads."));
+
+    const language = h(
+      "select",
+      { "aria-label": t("Language you speak"), onchange: (event) => void set("voiceLanguage", (event.target as HTMLSelectElement).value) },
+      ...[
+        ["auto", t("Detect automatically")],
+        ["pt", "Português"],
+        ["en", "English"],
+        ["es", "Español"],
+        ["fr", "Français"],
+        ["it", "Italiano"],
+      ].map(([id, label]) => h("option", { value: id, selected: id === settings.voiceLanguage }, label)),
+    );
+    const microphone = h(
+      "select",
+      { "aria-label": t("Microphone"), onchange: (event) => void set("voiceDevice", (event.target as HTMLSelectElement).value) },
+      h("option", { value: "", selected: settings.voiceDevice === "" }, t("System default")),
+      ...voiceInfo.devices.map((device) => h("option", { value: device.id, selected: device.id === settings.voiceDevice }, device.name)),
+    );
+    return [
+      talk,
+      group(t("Speech model"), rows, modelFoot),
+      group(t("Listening"), [row(t("Language you speak"), language), row(t("Microphone"), microphone)]),
+    ];
+  }
+
+  function voiceModelRow(model: VoiceModel): HTMLElement {
+    const chosen = model.id === settings.voiceModel;
+    const radio = h("input", {
+      type: "radio",
+      name: "voice-model",
+      id: `voice-model-${model.id}`,
+      checked: chosen && model.installed,
+      disabled: !model.installed,
+      "aria-label": model.name,
+      onchange: () => void set("voiceModel", model.id),
+    });
+    let actions: HTMLElement;
+    if (model.downloading !== null) {
+      actions = h(
+        "span",
+        { class: "actions" },
+        h("progress", { max: String(model.size), value: String(model.downloading), "aria-label": t("Downloading {name}", { name: model.name }) }),
+        h("button", { type: "button", onclick: () => void invoke("voice_cancel_download", { id: model.id }) }, t("Cancel")),
+      );
+    } else if (model.installed) {
+      actions = h(
+        "span",
+        { class: "actions" },
+        chosen ? badge(t("In use")) : null,
+        h(
+          "button",
+          {
+            type: "button",
+            onclick: () => {
+              voiceError = null;
+              void invoke("voice_delete_model", { id: model.id })
+                .catch((reason) => (voiceError = String(reason)))
+                .finally(loadVoice);
+            },
+          },
+          t("Delete"),
+        ),
+      );
+    } else {
+      actions = h(
+        "span",
+        { class: "actions" },
+        h(
+          "button",
+          {
+            type: "button",
+            class: chosen ? "primary" : "",
+            onclick: () => {
+              voiceError = null;
+              model.downloading = 0;
+              render();
+              void invoke("voice_download", { id: model.id })
+                .catch((reason) => (voiceError = String(reason)))
+                .finally(loadVoice);
+            },
+          },
+          t("Download ({size})", { size: megabytes(model.size) }),
+        ),
+      );
+    }
+    return h(
+      "div",
+      { class: "row voice-model" },
+      radio,
+      h("label", { class: "label", for: `voice-model-${model.id}` }, model.name, h("small", {}, `${t(model.description)} · ${megabytes(model.size)}`)),
+      actions,
     );
   }
 
@@ -1043,6 +1204,18 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     if (settings.plusEnabled) loadAccount();
   }
 
+  // Download progress for Settings > Voice, a few times a second.
+  await listen<VoiceDownload>("voice-download", ({ payload }) => {
+    const model = voiceInfo?.models.find((candidate) => candidate.id === payload.id);
+    if (!model) return;
+    if (payload.error) voiceError = payload.error;
+    if (payload.finished) return loadVoice();
+    model.downloading = payload.downloaded;
+    // Only the bar moves, so a click on Cancel is never lost to a re-render.
+    const bar = document.querySelector<HTMLProgressElement>(`#voice-model-${CSS.escape(payload.id)}`)?.closest(".voice-model")?.querySelector("progress");
+    if (bar) bar.value = payload.downloaded;
+    else if (section === "voice") render();
+  });
   await listen("settings-changed", async () => {
     settings = await invoke<Settings>("get_settings");
     render();
@@ -1081,6 +1254,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
 }
 
 function sectionGlyph(section: Section): Node {
+  if (section === "voice") return micIcon("glyph");
   return document.createTextNode({ general: "⚙", replies: "❝", connection: "⇄", system: "⛨" }[section]);
 }
 

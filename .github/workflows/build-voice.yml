@@ -1,0 +1,110 @@
+name: Build Feather Voz (Windows)
+
+# Builds the Windows installer of Feather with voice (hold the shortcut to talk) on every push that
+# touches the desktop app, or on demand from the Actions tab. The installer is kept as a workflow
+# artifact and published to the rolling `feather-voz-latest` prerelease, so it can be downloaded
+# from the repository's Releases page. The tag deliberately does not start with "v": the upstream
+# release workflows run on `v*` tags.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-voice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-voice-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    env:
+      # transcribe.cpp is linked statically and CPU-only. Without these, ggml would be tuned to the
+      # build machine's processor (GGML_NATIVE) and could crash on others. AVX2 covers processors
+      # from 2013 on (Intel Haswell, AMD Excavator/Zen).
+      TRANSCRIBE_CMAKE_ARGS: -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON
+
+    steps:
+      - name: Enable long paths
+        working-directory: .
+        run: git config --system core.longpaths true
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Check frontend
+        run: npm run build
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Lint Rust (informational)
+        continue-on-error: true
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      # The C++ speech engine needs msvcp140.dll. Shipping the runtime beside the app lets it start
+      # on computers without the Visual C++ Redistributable.
+      - name: Stage the Visual C++ runtime
+        run: |
+          vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')"
+          crt="$(ls -d "$(cygpath -u "$vs")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -1)"
+          echo "Using $crt"
+          mkdir -p src-tauri/vcrt
+          for dll in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do cp "$crt/$dll" src-tauri/vcrt/; done
+          ls -l src-tauri/vcrt
+
+      - name: Build installer
+        run: |
+          npx tauri build --bundles nsis --config '{"bundle":{"resources":{"vcrt/msvcp140.dll":"msvcp140.dll","vcrt/vcruntime140.dll":"vcruntime140.dll","vcrt/vcruntime140_1.dll":"vcruntime140_1.dll"}}}'
+
+      - name: Collect installer
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "$GITHUB_WORKSPACE/out/Feather-Voz-windows-x64-setup.exe"
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Feather-Voz-windows-x64
+          path: out/*.exe
+          if-no-files-found: error
+
+      - name: Publish to the feather-voz-latest prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          tag=feather-voz-latest
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" out/Feather-Voz-windows-x64-setup.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Feather Voz (Windows), build ${GITHUB_RUN_NUMBER}" \
+            --notes "Feather with voice: hold the shortcut, speak your instruction, and release. Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."
