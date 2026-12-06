@@ -58,6 +58,8 @@ type PanelState = {
   spokenInstruction: string | null;
   /** The shortcut to hold to talk, when talking is on and a voice model is downloaded. */
   voiceShortcut: string | null;
+  /** Whether that trigger is held while talking (the shortcut) or clicked to start and to send. */
+  voiceHold: boolean;
 };
 
 /** "12s" under a minute, then "1m 5s", then "1h 2m", like `ElapsedTime` in the macOS app. */
@@ -88,6 +90,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     voiceLabel,
   );
   voiceRow.hidden = true;
+  const listeningLabel = () => (state.voiceHold ? t("Listening… release to send") : t("Listening… click again to send"));
   const footer = h("div", { class: "panel-footer" });
   // Status changes the panel shows only visually are read out from here. It stays in the page,
   // because screen readers only announce changes to a live region that already exists.
@@ -154,7 +157,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       next.append(keyHint(["↑"], t("Recent"), false, () => void invoke("prompt_browse", { direction: "older" })));
     }
     if (state.voiceShortcut && field.value === "" && !state.isGenerating && !canInsert() && !canCopyAnswer()) {
-      next.append(talkHint(state.voiceShortcut));
+      next.append(talkHint(state.voiceShortcut, state.voiceHold));
     }
     if (canInsert()) next.append(keyHint(["Ctrl", returnKeyIcon()], t("Copy"), false, () => void invoke("prompt_copy")));
     if (canInsert() || canCopyAnswer()) next.append(keyHint(["Ctrl R"], t("Retry"), false, () => void invoke("prompt_regenerate")));
@@ -193,7 +196,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       state.voice === "connecting"
         ? t("Opening the microphone…")
         : state.voice === "listening"
-          ? t("Listening… release to send")
+          ? listeningLabel()
           : state.voice === "transcribing"
             ? t("Turning your words into text…")
             : "";
@@ -321,7 +324,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       }
     }
 
-    if (state.voice === "listening" && previous.voice !== "listening") announce(t("Listening… release to send"));
+    if (state.voice === "listening" && previous.voice !== "listening") announce(listeningLabel());
     if (state.errorMessage && state.errorMessage !== previous.errorMessage) announce(state.errorMessage);
     else if (state.confirmation && state.confirmation !== previous.confirmation) announce(state.confirmation);
     else if (state.notice && state.notice !== previous.notice) announce(state.notice);
@@ -427,6 +430,7 @@ const EMPTY_STATE: PanelState = {
   voice: null,
   spokenInstruction: null,
   voiceShortcut: null,
+  voiceHold: false,
 };
 
 function browsingCaption(browsing: NonNullable<PanelState["browsing"]>): HTMLElement {
@@ -477,7 +481,11 @@ function keyHint(keys: (string | Node)[], label: string, highlighted = false, ac
 }
 
 /** Says which shortcut to hold to give the instruction by voice. Not a button: talking needs the key. */
-function talkHint(shortcut: string): HTMLElement {
-  const label = t("Hold to talk");
-  return h("span", { class: "key-hint talk-hint", title: t("Hold {shortcut} and speak; release to send", { shortcut }) }, h("kbd", {}, micIcon("mic-icon hint-mic"), shortcut), h("span", { class: "key-label" }, label));
+/** Says which key or mouse button starts talking. Not a button itself: talking needs that trigger. */
+function talkHint(trigger: string, hold: boolean): HTMLElement {
+  const label = hold ? t("Hold to talk") : t("Click to talk");
+  const title = hold
+    ? t("Hold {shortcut} and speak; release to send", { shortcut: trigger })
+    : t("Click {button} and speak; click again to send", { button: trigger });
+  return h("span", { class: "key-hint talk-hint", title }, h("kbd", {}, micIcon("mic-icon hint-mic"), trigger), h("span", { class: "key-label" }, label));
 }

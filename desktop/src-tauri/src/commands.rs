@@ -109,6 +109,9 @@ pub fn set_setting(app: AppHandle, store: State<'_, SettingsStore>, name: String
         return Ok(settings_view(&app, store.current()));
     }
     let settings = store.set(&name, value)?;
+    if name == key::VOICE_TRIGGER {
+        crate::voice::mouse::apply(&settings.voice_trigger);
+    }
     if reply_sync::is_reply_setting(&name) {
         reply_sync::changed(&app);
     }

@@ -43,7 +43,7 @@ type Settings = {
   hotkeyRegistered: boolean;
   launchAtLogin: boolean;
   onboardingCompleted: boolean | null;
-  voiceEnabled: boolean;
+  voiceTrigger: "mouse4" | "mouse5" | "shortcut" | "off";
   voiceModel: string;
   voiceLanguage: string;
   voiceDevice: string;
@@ -51,7 +51,7 @@ type Settings = {
 
 /** A speech-to-text model, as `voice::models::ModelView`. */
 type VoiceModel = { id: string; name: string; description: string; size: number; installed: boolean; downloading: number | null };
-type VoiceInfo = { models: VoiceModel[]; devices: { id: string; name: string }[] };
+type VoiceInfo = { models: VoiceModel[]; devices: { id: string; name: string }[]; mouseTrigger: boolean };
 type VoiceDownload = { id: string; downloaded: number; total: number; finished: boolean; error: string | null };
 
 type Credentials = { apiKey: string | null; claudeApiKey: string | null; openaiApiKey: string | null; plusSignedIn: boolean };
@@ -380,27 +380,31 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
 
   function voice(): HTMLElement[] {
     const shortcut = info.hotkeys.find((option) => option.id === settings.hotkey)?.label ?? settings.hotkey;
-    const enabled = h("input", {
-      type: "checkbox",
-      id: "voice-enabled",
-      checked: settings.voiceEnabled,
-      onchange: (event) => void set("voiceEnabled", (event.target as HTMLInputElement).checked),
-    });
+    const mouse = voiceInfo?.mouseTrigger ?? true;
+    const triggers: [Settings["voiceTrigger"], string][] = [
+      ...(mouse
+        ? ([
+            ["mouse4", t("Mouse button 4 (back)")],
+            ["mouse5", t("Mouse button 5 (forward)")],
+          ] as [Settings["voiceTrigger"], string][])
+        : []),
+      ["shortcut", t("Hold {shortcut}", { shortcut })],
+      ["off", t("Off")],
+    ];
+    const trigger = h(
+      "select",
+      { "aria-label": t("Talk with"), onchange: (event) => void set("voiceTrigger", (event.target as HTMLSelectElement).value) },
+      ...triggers.map(([id, label]) => h("option", { value: id, selected: id === settings.voiceTrigger }, label)),
+    );
+    const how =
+      settings.voiceTrigger === "shortcut"
+        ? t("Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.", { shortcut })
+        : settings.voiceTrigger === "off"
+          ? t("Talking is off. Feather opens only to type.")
+          : t("Click the button and Feather opens already listening. Speak, then click again to send; or hold the button while you speak and let go. The button no longer goes back a page while it starts talking.");
     const talk = group(
       t("Talk to Feather"),
-      [
-        h(
-          "label",
-          { class: "row toggle", for: "voice-enabled" },
-          h(
-            "span",
-            { class: "label" },
-            t("Hold the shortcut to talk"),
-            h("small", {}, t("Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.", { shortcut })),
-          ),
-          enabled,
-        ),
-      ],
+      [h("div", { class: "row" }, h("span", { class: "label" }, t("Talk with"), h("small", {}, how)), trigger)],
       footnote(t("Your speech becomes text on this computer, with the same engine as Handy. The audio never leaves it and is discarded as soon as it is transcribed.")),
     );
     if (!voiceInfo) {

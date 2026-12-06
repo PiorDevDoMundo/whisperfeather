@@ -50,6 +50,8 @@ pub fn run() {
             shell::build_tray(app.handle())?;
             shell::enable_launch_at_login_by_default(app.handle());
             shell::register_hotkey(app.handle());
+            voice::mouse::install(app.handle().clone());
+            voice::mouse::apply(&app.state::<SettingsStore>().current().voice_trigger);
             if shell::needs_onboarding(app.handle()) || !shell::has_credentials(app.handle()) {
                 shell::show_settings(app.handle());
             } else if std::env::args().any(|arg| arg == shell::PROMPT_FLAG) {

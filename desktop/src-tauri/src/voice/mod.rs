@@ -6,12 +6,18 @@
 pub mod engine;
 pub mod microphone;
 pub mod models;
+pub mod mouse;
 
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::settings::{key, SettingsStore};
+
+/// What starts talking: the back or forward side button of the mouse, holding Feather's shortcut,
+/// or nothing.
+pub const TRIGGERS: [&str; 4] = ["mouse4", "mouse5", "shortcut", "off"];
+pub const DEFAULT_TRIGGER: &str = "mouse4";
 
 /// Languages Settings offers for dictation. `auto` lets the model detect it.
 pub const LANGUAGES: [&str; 6] = ["auto", "pt", "en", "es", "fr", "it"];
@@ -28,6 +34,8 @@ pub struct Device {
 pub struct VoiceInfo {
     models: Vec<models::ModelView>,
     devices: Vec<Device>,
+    /// Whether a side mouse button can start talking on this system.
+    mouse_trigger: bool,
 }
 
 #[tauri::command]
@@ -37,6 +45,7 @@ pub async fn voice_info(app: AppHandle) -> VoiceInfo {
     VoiceInfo {
         models: models::views(&app),
         devices: devices.into_iter().map(|(id, name)| Device { id, name }).collect(),
+        mouse_trigger: mouse::SUPPORTED,
     }
 }
 

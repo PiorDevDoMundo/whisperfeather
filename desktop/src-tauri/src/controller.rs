@@ -36,6 +36,11 @@ const STREAM_PUBLISH_INTERVAL: Duration = Duration::from_millis(80);
 
 /// How long the shortcut must be held before it counts as talking rather than a tap.
 const HOLD_THRESHOLD: Duration = Duration::from_millis(300);
+/// A mouse button held at least this long sends when released; a shorter click keeps listening
+/// until the next click.
+const BUTTON_HOLD_THRESHOLD: Duration = Duration::from_millis(500);
+/// A recording sends itself after this long, as the microphone keeps at most two minutes.
+const MAX_LISTEN: Duration = Duration::from_secs(120);
 /// How often the panel's microphone meter updates.
 const LEVEL_INTERVAL: Duration = Duration::from_millis(60);
 /// Shorter recordings are treated as nothing said.
@@ -55,16 +60,28 @@ pub enum VoicePhase {
     Transcribing,
 }
 
-/// One press of the shortcut while talking is on.
-struct Press {
-    at: Instant,
-    /// Whether the panel was already open, so a tap hides it as before.
+/// What started the recording in progress.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Trigger {
+    /// Holding Feather's shortcut: release to send.
+    Shortcut,
+    /// A side mouse button: click to start, click again (or release a long press) to send.
+    MouseButton,
+}
+
+/// A recording in progress, from the trigger going down until it is sent or dropped.
+struct Listening {
+    trigger: Trigger,
+    started: Instant,
+    /// Whether the panel was already open, so a tap of the shortcut hides it as before.
     panel_was_open: bool,
-    /// The panel's epoch after the press opened it; a later hide drops the recording.
+    /// The panel's epoch after the trigger opened it; a later hide drops the recording.
     epoch: u64,
     /// The model to transcribe with, when one is downloaded and the panel can generate.
     model: Option<PathBuf>,
     meter: Option<Arc<microphone::Meter>>,
+    /// Whether the trigger is still down since it started the recording.
+    held: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -126,8 +143,10 @@ pub struct PanelState {
     voice: Option<VoicePhase>,
     /// What Feather heard, shown above the reply it asked for.
     spoken_instruction: Option<String>,
-    /// The shortcut to hold to talk, when talking is on and a voice model is downloaded.
+    /// The key or button that starts talking, when a trigger is set and a voice model is downloaded.
     voice_shortcut: Option<String>,
+    /// Whether that trigger is held while talking (the shortcut) or clicked to start and stop.
+    voice_hold: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -185,6 +204,7 @@ struct Session {
     voice: Option<VoicePhase>,
     spoken_instruction: Option<String>,
     voice_shortcut: Option<String>,
+    voice_hold: bool,
 }
 
 /// Tells apps apart for resuming a hidden session: the process, and its id where there is no pid.
@@ -299,6 +319,7 @@ impl Session {
             voice: self.voice,
             spoken_instruction: self.spoken_instruction.clone(),
             voice_shortcut: self.voice_shortcut.clone(),
+            voice_hold: self.voice_hold,
         }
     }
 }
@@ -326,9 +347,11 @@ struct Inner {
     /// The last few conversations, newest first, and the file that keeps them on this computer.
     recent: Vec<SavedConversation>,
     recent_path: Option<PathBuf>,
-    /// The shortcut press being held to talk, if any.
-    press: Option<Press>,
+    /// The recording in progress, if any.
+    listening: Option<Listening>,
     voice_task: Option<JoinHandle<()>>,
+    /// The mouse button's release that follows the click which sent a recording, ignored.
+    ignore_button_up: bool,
 }
 
 impl Inner {
@@ -455,7 +478,8 @@ impl PromptController {
             }
             inner.session.insert_target = target.as_ref().and_then(|target| target.app_name.clone());
             inner.session.recent_count = inner.recent.len();
-            inner.session.voice_shortcut = voice_shortcut(&self.app, &settings);
+            inner.session.voice_shortcut = voice_trigger_label(&self.app, &settings);
+            inner.session.voice_hold = settings.voice_trigger == "shortcut";
             inner.target = target;
             inner.own_window = own_window;
             inner.is_presenting = true;
@@ -1095,19 +1119,91 @@ impl PromptController {
 
     // MARK: Talking
 
-    /// The shortcut went down. With talking off, it opens or hides the panel as it always has. With
-    /// talking on, it opens the panel and starts recording at once, so no words are lost; what the
-    /// press meant is decided when the key comes back up.
+    /// The shortcut went down. Unless talking is set to the shortcut, it opens or hides the panel as
+    /// it always has. Set to the shortcut, it opens the panel and starts recording at once, so no
+    /// words are lost; what the press meant is decided when the key comes back up.
     pub fn shortcut_pressed(&self) {
-        let settings = self.settings();
-        if !settings.voice_enabled {
+        if self.settings().voice_trigger != "shortcut" {
             self.toggle();
             return;
         }
         // Holding a key repeats the press.
-        if self.lock().press.is_some() {
+        if self.lock().listening.is_some() {
             return;
         }
+        // The microphone shows only once the press is long enough to be talking, so a tap stays quiet.
+        self.start_listening(Trigger::Shortcut, HOLD_THRESHOLD);
+    }
+
+    /// The shortcut came back up. A tap keeps the old behavior: it opened the panel, or hides an
+    /// open one. A hold sends what was said as the instruction.
+    pub fn shortcut_released(&self) {
+        let (tap, panel_was_open) = {
+            let inner = self.lock();
+            match &inner.listening {
+                Some(listening) if listening.trigger == Trigger::Shortcut && listening.held => {
+                    (listening.started.elapsed() < HOLD_THRESHOLD, listening.panel_was_open)
+                }
+                _ => return,
+            }
+        };
+        if !tap {
+            self.send_listening();
+            return;
+        }
+        self.cancel_listening();
+        if panel_was_open {
+            self.toggle();
+        }
+    }
+
+    /// The side mouse button went down. The first click opens the panel already listening; the
+    /// next click sends what was said.
+    pub fn voice_button_down(&self) {
+        let mut inner = self.lock();
+        if inner.session.voice == Some(VoicePhase::Transcribing) {
+            inner.ignore_button_up = true;
+            return;
+        }
+        // Some(true): still held from the click that started it, so a repeat; Some(false): listening.
+        match inner.listening.as_ref().map(|listening| listening.held) {
+            Some(true) => {}
+            Some(false) => {
+                inner.ignore_button_up = true;
+                drop(inner);
+                self.send_listening();
+            }
+            None => {
+                inner.ignore_button_up = false;
+                drop(inner);
+                self.start_listening(Trigger::MouseButton, Duration::ZERO);
+            }
+        }
+    }
+
+    /// The side mouse button came back up. After a quick click Feather keeps listening until the
+    /// next click; after a long press, letting go sends, like holding the shortcut.
+    pub fn voice_button_up(&self) {
+        let mut inner = self.lock();
+        if std::mem::take(&mut inner.ignore_button_up) {
+            return;
+        }
+        let Some(listening) = inner.listening.as_mut() else { return };
+        if !listening.held {
+            return;
+        }
+        listening.held = false;
+        let long_press = listening.started.elapsed() >= BUTTON_HOLD_THRESHOLD;
+        drop(inner);
+        if long_press {
+            self.send_listening();
+        }
+    }
+
+    /// Opens the panel if it is closed and starts recording. The listening row appears after
+    /// `reveal_after`.
+    fn start_listening(&self, trigger: Trigger, reveal_after: Duration) {
+        let settings = self.settings();
         let visible = self.panel().and_then(|panel| panel.is_visible().ok()).unwrap_or(false);
         let panel_was_open = {
             let inner = self.lock();
@@ -1123,17 +1219,43 @@ impl PromptController {
             microphone::start(Some(settings.voice_device.clone()).filter(|device| !device.is_empty()))
         });
         let epoch = inner.epoch;
-        inner.press = Some(Press { at: Instant::now(), panel_was_open, epoch, model, meter: meter.clone() });
-        let Some(meter) = meter else { return };
-        // The microphone shows only once the press is long enough to be talking, so a tap stays quiet.
+        let Some(meter) = meter else {
+            // The mouse button only ever means talking, so it says right away what is missing. The
+            // shortcut waits to tell a tap from a hold.
+            if trigger == Trigger::MouseButton {
+                if !inner.session.needs_setup {
+                    inner.session.error_message = Some(t("Download a voice model in Settings > Voice to talk to Feather."));
+                    self.publish(&inner);
+                }
+            } else {
+                inner.listening =
+                    Some(Listening { trigger, started: Instant::now(), panel_was_open, epoch, model, meter: None, held: true });
+            }
+            return;
+        };
+        inner.listening = Some(Listening {
+            trigger,
+            started: Instant::now(),
+            panel_was_open,
+            epoch,
+            model,
+            meter: Some(meter.clone()),
+            held: true,
+        });
         let controller = self.clone();
         inner.voice_task = Some(tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(HOLD_THRESHOLD).await;
+            tokio::time::sleep(reveal_after).await;
             let mut shown = None;
             loop {
                 {
                     let mut inner = controller.lock();
-                    if inner.press.is_none() || inner.epoch != epoch {
+                    let Some(listening) = inner.listening.as_ref() else { return };
+                    if inner.epoch != epoch {
+                        return;
+                    }
+                    if listening.started.elapsed() >= MAX_LISTEN {
+                        drop(inner);
+                        controller.send_listening();
                         return;
                     }
                     let phase = if meter.is_flowing() { VoicePhase::Listening } else { VoicePhase::Connecting };
@@ -1151,35 +1273,31 @@ impl PromptController {
         }));
     }
 
-    /// The shortcut came back up. A tap keeps the old behavior: it opened the panel, or hides an
-    /// open one. A hold sends what was said as the instruction.
-    pub fn shortcut_released(&self) {
+    /// Drops the recording without sending it, such as after a tap of the shortcut.
+    fn cancel_listening(&self) {
+        let mut inner = self.lock();
+        let showing = inner.session.voice.is_some();
+        Self::stop_listening(&mut inner);
+        if showing {
+            self.publish(&inner);
+        }
+    }
+
+    /// Stops recording and sends what was said as the instruction.
+    fn send_listening(&self) {
         let language = self.settings().voice_language;
         let mut inner = self.lock();
-        let Some(press) = inner.press.take() else { return };
+        let Some(listening) = inner.listening.take() else { return };
         if let Some(task) = inner.voice_task.take() {
             task.abort();
         }
-        if press.at.elapsed() < HOLD_THRESHOLD {
-            if press.meter.is_some() {
-                microphone::cancel();
-            }
-            if inner.session.voice.take().is_some() {
-                self.publish(&inner);
-            }
-            drop(inner);
-            if press.panel_was_open {
-                self.toggle();
-            }
-            return;
-        }
-        if inner.epoch != press.epoch {
-            if press.meter.is_some() {
+        if inner.epoch != listening.epoch {
+            if listening.meter.is_some() {
                 microphone::cancel();
             }
             return;
         }
-        let (Some(path), Some(meter)) = (press.model, press.meter) else {
+        let (Some(path), Some(meter)) = (listening.model, listening.meter) else {
             inner.session.voice = None;
             if !inner.session.needs_setup {
                 inner.session.error_message = Some(t("Download a voice model in Settings > Voice to talk to Feather."));
@@ -1192,7 +1310,7 @@ impl PromptController {
         inner.session.error_message = None;
         self.publish(&inner);
         let controller = self.clone();
-        let epoch = press.epoch;
+        let epoch = listening.epoch;
         inner.voice_task = Some(tauri::async_runtime::spawn(async move {
             let outcome = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
                 let recording = stopping.wait();
@@ -1226,7 +1344,7 @@ impl PromptController {
                 self.publish(&inner);
             }
             Ok(text) if text.is_empty() => {
-                inner.session.error_message = Some(t("Feather didn't hear anything. Hold the shortcut while you speak."));
+                inner.session.error_message = Some(t("Feather didn't hear anything. Try again and speak a little closer to the microphone."));
                 self.publish(&inner);
             }
             Ok(text) if inner.session.is_generating => {
@@ -1245,22 +1363,27 @@ impl PromptController {
         }
     }
 
-    /// Drops a recording in progress, such as when the panel hides while the shortcut is held.
+    /// Drops a recording in progress, such as when the panel hides while Feather is listening.
     fn stop_listening(inner: &mut Inner) {
         if let Some(task) = inner.voice_task.take() {
             task.abort();
         }
-        if inner.press.take().is_some_and(|press| press.meter.is_some()) {
+        if inner.listening.take().is_some_and(|listening| listening.meter.is_some()) {
             microphone::cancel();
         }
         inner.session.voice = None;
     }
 }
 
-/// The shortcut to hold to talk, when talking is on and its model is downloaded.
-fn voice_shortcut(app: &AppHandle, settings: &crate::settings::Settings) -> Option<String> {
-    (settings.voice_enabled && voice::models::installed_path(app, &settings.voice_model).is_some())
-        .then(|| settings.hotkey.label().to_owned())
+/// What the panel names as the way to talk, when a trigger is set and its model is downloaded.
+fn voice_trigger_label(app: &AppHandle, settings: &crate::settings::Settings) -> Option<String> {
+    voice::models::installed_path(app, &settings.voice_model)?;
+    match settings.voice_trigger.as_str() {
+        "mouse4" if voice::mouse::SUPPORTED => Some(t("Mouse button 4")),
+        "mouse5" if voice::mouse::SUPPORTED => Some(t("Mouse button 5")),
+        "shortcut" => Some(settings.hotkey.label().to_owned()),
+        _ => None,
+    }
 }
 
 fn now_millis() -> u64 {

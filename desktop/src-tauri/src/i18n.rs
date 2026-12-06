@@ -111,7 +111,12 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Feather could not use the microphone: {error}", "O Feather não conseguiu usar o microfone: {error}"),
     ("Feather could not use the microphone.", "O Feather não conseguiu usar o microfone."),
     ("Download a voice model in Settings > Voice to talk to Feather.", "Baixe um modelo de voz em Configurações > Voz para falar com o Feather."),
-    ("Feather didn't hear anything. Hold the shortcut while you speak.", "O Feather não ouviu nada. Segure o atalho enquanto fala."),
+    (
+        "Feather didn't hear anything. Try again and speak a little closer to the microphone.",
+        "O Feather não ouviu nada. Tente de novo falando um pouco mais perto do microfone.",
+    ),
+    ("Mouse button 4", "Botão 4 do mouse"),
+    ("Mouse button 5", "Botão 5 do mouse"),
     (
         "This version of Feather, with voice, does not update itself. Install new versions by hand.",
         "Esta versão do Feather, com voz, não se atualiza sozinha. Instale as novas versões manualmente.",

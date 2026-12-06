@@ -37,8 +37,9 @@ pub mod key {
     pub const PLUS_ENABLED: &str = "plusEnabled";
     /// Lets Feather Plus generate replies before that stage launches. Not shown in Settings.
     pub const PLUS_PROVIDER_ENABLED: &str = "plusProviderEnabled";
-    /// Whether holding the shortcut records an instruction by voice.
-    pub const VOICE_ENABLED: &str = "voiceEnabled";
+    /// What starts talking to Feather, from `voice::TRIGGERS`: a side mouse button (click to start,
+    /// click again or release a long press to send), holding the shortcut, or nothing.
+    pub const VOICE_TRIGGER: &str = "voiceTrigger";
     /// The speech-to-text model, an id from `voice::models::MODELS`.
     pub const VOICE_MODEL: &str = "voiceModel";
     /// The language spoken to Feather, from `voice::LANGUAGES`; `auto` detects it.
@@ -143,7 +144,7 @@ pub struct Settings {
     pub plus_provider_enabled: bool,
     /// The stored welcome guide state, `None` until the guide is finished or dismissed.
     pub onboarding_completed: Option<bool>,
-    pub voice_enabled: bool,
+    pub voice_trigger: String,
     pub voice_model: String,
     pub voice_language: String,
     pub voice_device: String,
@@ -192,7 +193,10 @@ impl Settings {
             plus_enabled,
             plus_provider_enabled,
             onboarding_completed: flag(key::ONBOARDING_COMPLETED),
-            voice_enabled: flag(key::VOICE_ENABLED).unwrap_or(true),
+            voice_trigger: string(key::VOICE_TRIGGER)
+                .filter(|trigger| crate::voice::TRIGGERS.contains(trigger))
+                .unwrap_or(crate::voice::DEFAULT_TRIGGER)
+                .to_owned(),
             voice_model: string(key::VOICE_MODEL)
                 .filter(|id| crate::voice::models::find(id).is_some())
                 .unwrap_or(crate::voice::models::DEFAULT_MODEL)
@@ -273,12 +277,14 @@ impl SettingsStore {
             key::VOICE_MODEL => {
                 value.as_str().and_then(crate::voice::models::find).ok_or_else(|| "Unknown voice model.".to_owned())?;
             }
+            key::VOICE_TRIGGER => {
+                value.as_str().filter(|trigger| crate::voice::TRIGGERS.contains(trigger)).ok_or_else(|| "Unknown voice trigger.".to_owned())?;
+            }
             key::VOICE_LANGUAGE => {
                 value.as_str().filter(|language| crate::voice::LANGUAGES.contains(language)).ok_or_else(|| "Unknown language.".to_owned())?;
             }
             key::MODEL | key::CUSTOM_INSTRUCTIONS | key::VOICE_DEVICE if value.is_string() => {}
-            key::INCLUDE_SCREENSHOT | key::ONBOARDING_COMPLETED | key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED | key::VOICE_ENABLED
-                if value.is_boolean() => {}
+            key::INCLUDE_SCREENSHOT | key::ONBOARDING_COMPLETED | key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED if value.is_boolean() => {}
             _ => return Err(format!("{name} cannot be changed here.")),
         }
         values.insert(name.to_owned(), value);

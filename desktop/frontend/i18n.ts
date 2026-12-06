@@ -230,7 +230,19 @@ export const PT_BR: Record<string, string> = {
   // Talking to Feather
   Voice: "Voz",
   "Talk to Feather": "Falar com o Feather",
-  "Hold the shortcut to talk": "Segurar o atalho para falar",
+  "Talk with": "Tecla para falar",
+  "Mouse button 4 (back)": "Botão 4 do mouse (voltar)",
+  "Mouse button 5 (forward)": "Botão 5 do mouse (avançar)",
+  "Hold {shortcut}": "Segurar {shortcut}",
+  Off: "Desligado",
+  "Talking is off. Feather opens only to type.": "A voz está desligada. O Feather abre só para digitar.",
+  "Click the button and Feather opens already listening. Speak, then click again to send; or hold the button while you speak and let go. The button no longer goes back a page while it starts talking.":
+    "Clique no botão e o Feather abre já ouvindo. Fale e clique de novo para enviar; ou segure o botão enquanto fala e solte. Enquanto ele for usado para falar, o botão não volta mais a página.",
+  "Click to talk": "Clique para falar",
+  "Click {button} and speak; click again to send": "Clique no {button} e fale; clique de novo para enviar",
+  "Listening… click again to send": "Ouvindo… clique de novo para enviar",
+  "Mouse button 4": "Botão 4 do mouse",
+  "Mouse button 5": "Botão 5 do mouse",
   "Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.":
     "Segure {shortcut}, diga o que você quer escrever e solte. Um toque rápido continua abrindo o Feather para digitar.",
   "Your speech becomes text on this computer, with the same engine as Handy. The audio never leaves it and is discarded as soon as it is transcribed.":
