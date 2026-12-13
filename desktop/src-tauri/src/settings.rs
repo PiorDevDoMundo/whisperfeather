@@ -37,15 +37,9 @@ pub mod key {
     pub const PLUS_ENABLED: &str = "plusEnabled";
     /// Lets Feather Plus generate replies before that stage launches. Not shown in Settings.
     pub const PLUS_PROVIDER_ENABLED: &str = "plusProviderEnabled";
-    /// What starts talking to Feather, from `voice::TRIGGERS`: a side mouse button (click to start,
-    /// click again or release a long press to send), holding the shortcut, or nothing.
-    pub const VOICE_TRIGGER: &str = "voiceTrigger";
-    /// The speech-to-text model, an id from `voice::models::MODELS`.
-    pub const VOICE_MODEL: &str = "voiceModel";
-    /// The language spoken to Feather, from `voice::LANGUAGES`; `auto` detects it.
-    pub const VOICE_LANGUAGE: &str = "voiceLanguage";
-    /// The microphone, an id from `handy_recorder::list_input_devices`; empty is the system default.
-    pub const VOICE_DEVICE: &str = "voiceDevice";
+    /// What writes an automatic reply, from `autoreply::TRIGGERS`: a side mouse button or the
+    /// shortcut. With a mouse button, the shortcut still opens the panel.
+    pub const AUTO_REPLY_TRIGGER: &str = "autoReplyTrigger";
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -144,10 +138,7 @@ pub struct Settings {
     pub plus_provider_enabled: bool,
     /// The stored welcome guide state, `None` until the guide is finished or dismissed.
     pub onboarding_completed: Option<bool>,
-    pub voice_trigger: String,
-    pub voice_model: String,
-    pub voice_language: String,
-    pub voice_device: String,
+    pub auto_reply_trigger: String,
 }
 
 impl Settings {
@@ -193,20 +184,10 @@ impl Settings {
             plus_enabled,
             plus_provider_enabled,
             onboarding_completed: flag(key::ONBOARDING_COMPLETED),
-            voice_trigger: string(key::VOICE_TRIGGER)
-                .filter(|trigger| crate::voice::TRIGGERS.contains(trigger))
-                .unwrap_or(crate::voice::DEFAULT_TRIGGER)
+            auto_reply_trigger: string(key::AUTO_REPLY_TRIGGER)
+                .filter(|trigger| crate::autoreply::TRIGGERS.contains(trigger))
+                .unwrap_or(crate::autoreply::DEFAULT_TRIGGER)
                 .to_owned(),
-            voice_model: string(key::VOICE_MODEL)
-                .filter(|id| crate::voice::models::find(id).is_some())
-                .unwrap_or(crate::voice::models::DEFAULT_MODEL)
-                .to_owned(),
-            // Portuguese computers dictate in Portuguese; elsewhere the model detects the language.
-            voice_language: string(key::VOICE_LANGUAGE)
-                .filter(|language| crate::voice::LANGUAGES.contains(language))
-                .unwrap_or(if crate::i18n::locale() == "pt-BR" { "pt" } else { "auto" })
-                .to_owned(),
-            voice_device: string(key::VOICE_DEVICE).unwrap_or_default().to_owned(),
         }
     }
 }
@@ -274,16 +255,10 @@ impl SettingsStore {
             key::REPLY_LANGUAGE => {
                 serde_json::from_value::<Language>(value.clone()).map_err(|_| "Unknown language.".to_owned())?;
             }
-            key::VOICE_MODEL => {
-                value.as_str().and_then(crate::voice::models::find).ok_or_else(|| "Unknown voice model.".to_owned())?;
+            key::AUTO_REPLY_TRIGGER => {
+                value.as_str().filter(|trigger| crate::autoreply::TRIGGERS.contains(trigger)).ok_or_else(|| "Unknown trigger.".to_owned())?;
             }
-            key::VOICE_TRIGGER => {
-                value.as_str().filter(|trigger| crate::voice::TRIGGERS.contains(trigger)).ok_or_else(|| "Unknown voice trigger.".to_owned())?;
-            }
-            key::VOICE_LANGUAGE => {
-                value.as_str().filter(|language| crate::voice::LANGUAGES.contains(language)).ok_or_else(|| "Unknown language.".to_owned())?;
-            }
-            key::MODEL | key::CUSTOM_INSTRUCTIONS | key::VOICE_DEVICE if value.is_string() => {}
+            key::MODEL | key::CUSTOM_INSTRUCTIONS if value.is_string() => {}
             key::INCLUDE_SCREENSHOT | key::ONBOARDING_COMPLETED | key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED if value.is_boolean() => {}
             _ => return Err(format!("{name} cannot be changed here.")),
         }

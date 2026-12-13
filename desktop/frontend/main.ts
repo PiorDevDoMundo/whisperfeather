@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setLocale } from "./i18n";
 import { startFeedback } from "./feedback";
 import { startPanel } from "./panel";
+import { startPill } from "./pill";
 import { startSettings } from "./settings";
 import "./styles.css";
 
@@ -17,6 +18,8 @@ setLocale(info.locale);
 const label = getCurrentWindow().label;
 if (label === "panel") {
   await startPanel(root);
+} else if (label === "pill") {
+  await startPill(root);
 } else if (label === "feedback") {
   startFeedback(root);
 } else {

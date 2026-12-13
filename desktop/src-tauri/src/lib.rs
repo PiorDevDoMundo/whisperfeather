@@ -1,4 +1,5 @@
 mod auth;
+mod autoreply;
 mod commands;
 mod controller;
 mod core;
@@ -12,7 +13,6 @@ mod providers;
 mod reply_sync;
 mod settings;
 mod shell;
-mod voice;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -45,13 +45,15 @@ pub fn run() {
             credentials::delete_legacy_chatgpt_session();
             app.manage(PromptController::new(app.handle().clone()));
             app.manage(commands::SignIn::default());
+            app.manage(autoreply::AutoReply::default());
             reply_sync::pull(app.handle(), false);
             platform::prepare();
             shell::build_tray(app.handle())?;
             shell::enable_launch_at_login_by_default(app.handle());
             shell::register_hotkey(app.handle());
-            voice::mouse::install(app.handle().clone());
-            voice::mouse::apply(&app.state::<SettingsStore>().current().voice_trigger);
+            autoreply::prepare_pill(app.handle());
+            autoreply::mouse::install(app.handle().clone());
+            autoreply::mouse::apply(&app.state::<SettingsStore>().current().auto_reply_trigger);
             if shell::needs_onboarding(app.handle()) || !shell::has_credentials(app.handle()) {
                 shell::show_settings(app.handle());
             } else if std::env::args().any(|arg| arg == shell::PROMPT_FLAG) {
@@ -111,10 +113,6 @@ pub fn run() {
             commands::prompt_insert,
             commands::prompt_open_settings,
             commands::panel_resize,
-            voice::voice_info,
-            voice::voice_download,
-            voice::voice_cancel_download,
-            voice::voice_delete_model,
         ])
         .build(tauri::generate_context!())
         .expect("Feather failed to start")

@@ -1,11 +1,11 @@
-//! The side mouse buttons as the trigger for talking to Feather. On Windows a low-level mouse hook
+//! The side mouse buttons as the trigger for an automatic reply. On Windows a low-level mouse hook
 //! watches for the chosen button (XBUTTON1, "back", is mouse 4; XBUTTON2, "forward", is mouse 5)
 //! and swallows it, so the browser does not also go back a page. The hook only reads which button
 //! went down or up; it records nothing else about the mouse. Other systems have no mouse trigger.
 
 use tauri::AppHandle;
 
-/// Which side button the hook answers to, from the `voiceTrigger` setting.
+/// Which side button the hook answers to, from the `autoReplyTrigger` setting.
 pub fn button_for(trigger: &str) -> u16 {
     match trigger {
         "mouse4" => 1,
@@ -20,15 +20,13 @@ mod imp {
     use std::sync::mpsc::{self, Sender};
     use std::sync::OnceLock;
 
-    use tauri::{AppHandle, Manager};
+    use tauri::AppHandle;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, GetMessageW, SetWindowsHookExW, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_XBUTTONDOWN, WM_XBUTTONUP,
     };
-
-    use crate::controller::PromptController;
 
     /// 0 for none, 1 for XBUTTON1, 2 for XBUTTON2.
     static BUTTON: AtomicU16 = AtomicU16::new(0);
@@ -64,16 +62,13 @@ mod imp {
         }
         // Presses reach the panel on the main thread, as the keyboard shortcut does.
         let _ = std::thread::Builder::new().name("feather-mouse-events".into()).spawn(move || {
+            // Only the press starts or cancels a reply; the release is swallowed with it.
             for pressed in receiver {
+                if !pressed {
+                    continue;
+                }
                 let handle = app.clone();
-                let _ = app.run_on_main_thread(move || {
-                    let controller = handle.state::<PromptController>();
-                    if pressed {
-                        controller.voice_button_down();
-                    } else {
-                        controller.voice_button_up();
-                    }
-                });
+                let _ = app.run_on_main_thread(move || crate::autoreply::trigger(&handle));
             }
         });
         // A low-level hook calls back on the thread that installed it, which must pump messages.
@@ -107,13 +102,10 @@ pub fn install(app: AppHandle) {
     imp::install(app);
 }
 
-/// Follows the `voiceTrigger` setting.
+/// Follows the `autoReplyTrigger` setting.
 pub fn apply(trigger: &str) {
     imp::set_button(button_for(trigger));
 }
-
-/// Whether this system can use a mouse button as the trigger.
-pub const SUPPORTED: bool = cfg!(windows);
 
 #[cfg(test)]
 mod tests {
@@ -124,6 +116,5 @@ mod tests {
         assert_eq!(button_for("mouse4"), 1);
         assert_eq!(button_for("mouse5"), 2);
         assert_eq!(button_for("shortcut"), 0);
-        assert_eq!(button_for("off"), 0);
     }
 }

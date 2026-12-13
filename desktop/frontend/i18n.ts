@@ -227,47 +227,11 @@ export const PT_BR: Record<string, string> = {
   "Thanks for your feedback!": "Obrigado pelo feedback!",
   "It goes straight to the people who build Feather.": "Ele vai direto para quem faz o Feather.",
   Done: "OK",
-  // Talking to Feather
-  Voice: "Voz",
-  "Talk to Feather": "Falar com o Feather",
-  "Talk with": "Tecla para falar",
+  // One-button replies
+  "Automatic reply": "Resposta automática",
+  "Write a reply with": "Escrever resposta com",
   "Mouse button 4 (back)": "Botão 4 do mouse (voltar)",
   "Mouse button 5 (forward)": "Botão 5 do mouse (avançar)",
-  "Hold {shortcut}": "Segurar {shortcut}",
-  Off: "Desligado",
-  "Talking is off. Feather opens only to type.": "A voz está desligada. O Feather abre só para digitar.",
-  "Click the button and Feather opens already listening. Speak, then click again to send; or hold the button while you speak and let go. The button no longer goes back a page while it starts talking.":
-    "Clique no botão e o Feather abre já ouvindo. Fale e clique de novo para enviar; ou segure o botão enquanto fala e solte. Enquanto ele for usado para falar, o botão não volta mais a página.",
-  "Click to talk": "Clique para falar",
-  "Click {button} and speak; click again to send": "Clique no {button} e fale; clique de novo para enviar",
-  "Listening… click again to send": "Ouvindo… clique de novo para enviar",
-  "Mouse button 4": "Botão 4 do mouse",
-  "Mouse button 5": "Botão 5 do mouse",
-  "Hold {shortcut}, say what you want written, and release. A quick tap still opens Feather to type.":
-    "Segure {shortcut}, diga o que você quer escrever e solte. Um toque rápido continua abrindo o Feather para digitar.",
-  "Your speech becomes text on this computer, with the same engine as Handy. The audio never leaves it and is discarded as soon as it is transcribed.":
-    "Sua fala vira texto neste computador, com o mesmo motor do Handy. O áudio nunca sai dele e é descartado assim que é transcrito.",
-  "Speech model": "Modelo de voz",
-  "Download a model to start talking. Whisper Small is a good first choice.":
-    "Baixe um modelo para começar a falar. O Whisper Small é uma boa primeira escolha.",
-  "Models are kept in Feather's data folder. The first instruction after a while takes a few seconds longer while the model loads.":
-    "Os modelos ficam na pasta de dados do Feather. A primeira instrução depois de um tempo parado demora alguns segundos a mais enquanto o modelo carrega.",
-  Listening: "Captação",
-  "Language you speak": "Idioma que você fala",
-  "Detect automatically": "Detectar automaticamente",
-  Microphone: "Microfone",
-  "System default": "Padrão do sistema",
-  "Downloading {name}": "Baixando {name}",
-  "Download ({size})": "Baixar ({size})",
-  Delete: "Apagar",
-  "Smallest and fastest. Good for short, clear instructions.": "O menor e mais rápido. Bom para instruções curtas e claras.",
-  "Recommended. Fast on any computer and accurate in Portuguese.": "Recomendado. Rápido em qualquer computador e preciso em português.",
-  "Very fast and accurate in 25 European languages, Portuguese included.": "Muito rápido e preciso em 25 idiomas europeus, incluindo o português.",
-  "Most accurate, in almost any language. Slower without a fast processor.": "O mais preciso, em quase qualquer idioma. Mais lento sem um processador rápido.",
-  "Opening the microphone…": "Abrindo o microfone…",
-  "Listening… release to send": "Ouvindo… solte para enviar",
-  "Turning your words into text…": "Transcrevendo sua fala…",
-  "What Feather heard": "O que o Feather ouviu",
-  "Hold to talk": "Segure para falar",
-  "Hold {shortcut} and speak; release to send": "Segure {shortcut} e fale; solte para enviar",
+  "Press it with the cursor in a chat: Feather reads the screen, writes the reply with your support guidelines, and pastes it into the field, without opening a window. Press it again while it writes to cancel.":
+    "Aperte com o cursor numa conversa: o Feather lê a tela, escreve a resposta seguindo suas diretrizes de atendimento e cola no campo, sem abrir janela. Aperte de novo enquanto ele escreve para cancelar.",
 };

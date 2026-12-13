@@ -19,9 +19,9 @@ use crate::i18n::t;
 use crate::settings::{key, onboarding_completed, Connection, SettingsStore};
 
 pub const SETTINGS_LABEL: &str = "settings";
-/// Whether to check Feather's official releases for updates. Off in this voice build.
-const OFFICIAL_UPDATES: bool = false;
 pub const FEEDBACK_LABEL: &str = "feedback";
+/// Whether to check Feather's official releases for updates. Off in this build.
+const OFFICIAL_UPDATES: bool = false;
 
 /// The tray item whose title shows the current shortcut, and whether that shortcut is registered.
 #[derive(Default)]
@@ -145,12 +145,14 @@ pub fn register_hotkey(app: &AppHandle) {
     let _ = shortcuts.unregister_all();
     let accelerator = app.state::<SettingsStore>().current().hotkey.accelerator();
     let registered = shortcuts
-        // Holding the shortcut talks to Feather; a tap opens or hides the panel as before.
         .on_shortcut(accelerator, |app, _, event| {
             if event.state == ShortcutState::Pressed {
-                app.state::<PromptController>().shortcut_pressed();
-            } else {
-                app.state::<PromptController>().shortcut_released();
+                // Set to the shortcut, a press writes the reply directly instead of opening the panel.
+                if app.state::<SettingsStore>().current().auto_reply_trigger == "shortcut" {
+                    crate::autoreply::trigger(app);
+                } else {
+                    open_prompt(app);
+                }
             }
         })
         .is_ok();
@@ -168,12 +170,12 @@ pub fn register_hotkey(app: &AppHandle) {
 /// Checks for an update and offers to install it. A background check stays silent unless it
 /// finds one; a check the user asked for also reports that Feather is up to date or failed.
 pub fn check_for_updates(app: AppHandle, interactive: bool) {
-    // This build adds talking to Feather and is not published by Feather's author, so it never
-    // installs the official updates, which would replace it with a version without voice.
+    // This build writes replies with one button and is not published by Feather's author, so it
+    // never installs the official updates, which would replace it with the regular Feather.
     if !OFFICIAL_UPDATES {
         if interactive {
             app.dialog()
-                .message(t("This version of Feather, with voice, does not update itself. Install new versions by hand."))
+                .message(t("This version of Feather does not update itself. Install new versions by hand."))
                 .title("Feather")
                 .show(|_| {});
         }

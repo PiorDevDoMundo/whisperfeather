@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { h, featherIcon, micIcon, returnKeyIcon, rowIcon } from "./dom";
+import { h, featherIcon, returnKeyIcon, rowIcon } from "./dom";
 import { t } from "./i18n";
 
 type ContextOptions = {
@@ -52,14 +52,6 @@ type PanelState = {
   browsing: { position: number; count: number; instruction: string } | null;
   /** The last instruction was a question on a connection that only assists typing. */
   suggestsPlus: boolean;
-  /** Set while the shortcut is held to talk, and while the speech becomes text. */
-  voice: "connecting" | "listening" | "transcribing" | null;
-  /** What Feather heard, shown above the reply it asked for. */
-  spokenInstruction: string | null;
-  /** The shortcut to hold to talk, when talking is on and a voice model is downloaded. */
-  voiceShortcut: string | null;
-  /** Whether that trigger is held while talking (the shortcut) or clicked to start and to send. */
-  voiceHold: boolean;
 };
 
 /** "12s" under a minute, then "1m 5s", then "1h 2m", like `ElapsedTime` in the macOS app. */
@@ -79,23 +71,11 @@ export async function startPanel(root: HTMLElement): Promise<void> {
   const icon = featherIcon();
   const content = h("div", { class: "panel-content" });
   const inputRow = h("div", { class: "input-row" }, icon, field);
-  // Takes the field's place while the shortcut is held to talk.
-  const bars = Array.from({ length: 7 }, () => h("span", { class: "voice-bar" }));
-  const voiceLabel = h("span", { class: "voice-label" });
-  const voiceRow = h(
-    "div",
-    { class: "voice-row", role: "status" },
-    micIcon("mic-icon voice-mic"),
-    h("span", { class: "voice-meter", "aria-hidden": "true" }, ...bars),
-    voiceLabel,
-  );
-  voiceRow.hidden = true;
-  const listeningLabel = () => (state.voiceHold ? t("Listening… release to send") : t("Listening… click again to send"));
   const footer = h("div", { class: "panel-footer" });
   // Status changes the panel shows only visually are read out from here. It stays in the page,
   // because screen readers only announce changes to a live region that already exists.
   const announcer = h("p", { class: "sr-only", "aria-live": "polite" });
-  const panel = h("section", { class: "panel", "data-tauri-drag-region": true }, content, inputRow, voiceRow, footer);
+  const panel = h("section", { class: "panel", "data-tauri-drag-region": true }, content, inputRow, footer);
   root.replaceChildren(panel, announcer);
 
   // Drawn, wired, and sized before asking Rust for anything, so the panel stays usable and shows
@@ -156,9 +136,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     } else if (field.value === "" && !hasResult() && !state.browsing && state.recentCount > 0) {
       next.append(keyHint(["↑"], t("Recent"), false, () => void invoke("prompt_browse", { direction: "older" })));
     }
-    if (state.voiceShortcut && field.value === "" && !state.isGenerating && !canInsert() && !canCopyAnswer()) {
-      next.append(talkHint(state.voiceShortcut, state.voiceHold));
-    }
     if (canInsert()) next.append(keyHint(["Ctrl", returnKeyIcon()], t("Copy"), false, () => void invoke("prompt_copy")));
     if (canInsert() || canCopyAnswer()) next.append(keyHint(["Ctrl R"], t("Retry"), false, () => void invoke("prompt_regenerate")));
     hints.replaceWith(next);
@@ -188,19 +165,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     panel.classList.toggle("generating", state.isGenerating);
     if (state.confirmation) return renderConfirmation(state.confirmation);
     if (state.needsSetup) return renderSetup();
-    panel.classList.toggle("talking", state.voice !== null);
-    inputRow.hidden = state.voice !== null;
-    voiceRow.hidden = state.voice === null;
-    voiceRow.classList.toggle("transcribing", state.voice === "transcribing");
-    voiceLabel.textContent =
-      state.voice === "connecting"
-        ? t("Opening the microphone…")
-        : state.voice === "listening"
-          ? listeningLabel()
-          : state.voice === "transcribing"
-            ? t("Turning your words into text…")
-            : "";
-    if (state.voice !== "listening") bars.forEach((bar) => (bar.style.transform = "scaleY(0.15)"));
+    inputRow.hidden = false;
 
     field.placeholder = hasResult() ? t("Refine: shorter, more formal…") : t("What do you want to write?");
     // The panel opens before the window text is read; typing waits for it.
@@ -215,9 +180,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     const blocks: (Node | null)[] = [];
     if (state.selectedPreview) blocks.push(h("p", { class: "selection-preview" }, state.selectedPreview));
     if (state.browsing) blocks.push(browsingCaption(state.browsing));
-    if (state.spokenInstruction) {
-      blocks.push(h("p", { class: "spoken", title: t("What Feather heard") }, micIcon("mic-icon spoken-mic"), h("span", {}, `“${state.spokenInstruction}”`)));
-    }
     // Paid plans answer questions; the answer is for reading and only the suggestion is inserted.
     if (answer) blocks.push(h("p", { class: "block-label" }, t("Answer")), h("p", { class: state.isGenerating ? "answer muted" : "answer" }, answer));
     if (answer && result) blocks.push(h("p", { class: "block-label" }, t("Suggested text")));
@@ -324,7 +286,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       }
     }
 
-    if (state.voice === "listening" && previous.voice !== "listening") announce(listeningLabel());
     if (state.errorMessage && state.errorMessage !== previous.errorMessage) announce(state.errorMessage);
     else if (state.confirmation && state.confirmation !== previous.confirmation) announce(state.confirmation);
     else if (state.notice && state.notice !== previous.notice) announce(state.notice);
@@ -380,15 +341,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
   render();
   try {
     await listen<PanelState>("prompt-state", (event) => apply(event.payload));
-    // The microphone's loudness while listening, about 16 times a second. Bars in the middle move most.
-    await listen<number>("voice-level", ({ payload: level }) => {
-      if (state.voice !== "listening") return;
-      bars.forEach((bar, index) => {
-        const shape = 1 - Math.abs(index - (bars.length - 1) / 2) / bars.length;
-        const jitter = 0.75 + Math.random() * 0.5;
-        bar.style.transform = `scaleY(${Math.max(0.15, Math.min(1, level * shape * jitter * 1.6))})`;
-      });
-    });
     const initial = await invoke<PanelState>("prompt_state");
     restoreToken = initial.restoreToken;
     apply(initial);
@@ -427,10 +379,6 @@ const EMPTY_STATE: PanelState = {
   restoreToken: 0,
   browsing: null,
   suggestsPlus: false,
-  voice: null,
-  spokenInstruction: null,
-  voiceShortcut: null,
-  voiceHold: false,
 };
 
 function browsingCaption(browsing: NonNullable<PanelState["browsing"]>): HTMLElement {
@@ -478,14 +426,4 @@ function keyHint(keys: (string | Node)[], label: string, highlighted = false, ac
   return action
     ? h("button", { class: className, type: "button", "aria-label": label, title: label, onclick: action }, ...content)
     : h("span", { class: className }, ...content);
-}
-
-/** Says which shortcut to hold to give the instruction by voice. Not a button: talking needs the key. */
-/** Says which key or mouse button starts talking. Not a button itself: talking needs that trigger. */
-function talkHint(trigger: string, hold: boolean): HTMLElement {
-  const label = hold ? t("Hold to talk") : t("Click to talk");
-  const title = hold
-    ? t("Hold {shortcut} and speak; release to send", { shortcut: trigger })
-    : t("Click {button} and speak; click again to send", { button: trigger });
-  return h("span", { class: "key-hint talk-hint", title }, h("kbd", {}, micIcon("mic-icon hint-mic"), trigger), h("span", { class: "key-label" }, label));
 }

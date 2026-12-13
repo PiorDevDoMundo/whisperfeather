@@ -1,6 +1,6 @@
 name: Build WhisperFeather (Windows)
 
-# Builds the Windows installer of WhisperFeather, Feather with voice, (hold the shortcut to talk) on every push that
+# Builds the Windows installer of WhisperFeather (one-button automatic replies) on every push that
 # touches the desktop app, or on demand from the Actions tab. The installer is kept as a workflow
 # artifact and published to the rolling `whisperfeather-latest` prerelease, so it can be downloaded
 # from the repository's Releases page. The tag deliberately does not start with "v": the upstream
@@ -10,14 +10,14 @@ on:
     branches: ["**"]
     paths:
       - "desktop/**"
-      - ".github/workflows/build-voice.yml"
+      - ".github/workflows/build-whisperfeather.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-voice-${{ github.ref }}
+  group: build-whisperfeather-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,12 +28,6 @@ jobs:
       run:
         shell: bash
         working-directory: desktop
-    env:
-      # transcribe.cpp is linked statically and CPU-only. Without these, ggml would be tuned to the
-      # build machine's processor (GGML_NATIVE) and could crash on others. AVX2 covers processors
-      # from 2013 on (Intel Haswell, AMD Excavator/Zen).
-      TRANSCRIBE_CMAKE_ARGS: -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON
-
     steps:
       - name: Enable long paths
         working-directory: .
@@ -68,20 +62,9 @@ jobs:
         continue-on-error: true
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      # The C++ speech engine needs msvcp140.dll. Shipping the runtime beside the app lets it start
-      # on computers without the Visual C++ Redistributable.
-      - name: Stage the Visual C++ runtime
-        run: |
-          vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')"
-          crt="$(ls -d "$(cygpath -u "$vs")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -1)"
-          echo "Using $crt"
-          mkdir -p src-tauri/vcrt
-          for dll in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do cp "$crt/$dll" src-tauri/vcrt/; done
-          ls -l src-tauri/vcrt
-
       - name: Build installer
         run: |
-          npx tauri build --bundles nsis --config '{"bundle":{"resources":{"vcrt/msvcp140.dll":"msvcp140.dll","vcrt/vcruntime140.dll":"vcruntime140.dll","vcrt/vcruntime140_1.dll":"vcruntime140_1.dll"}}}'
+          npx tauri build --bundles nsis
 
       - name: Collect installer
         run: |
@@ -107,4 +90,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "WhisperFeather (Windows), build ${GITHUB_RUN_NUMBER}" \
-            --notes "WhisperFeather, Feather with voice: hold the shortcut, speak your instruction, and release. Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."
+            --notes "WhisperFeather: press mouse button 4 in a chat and Feather reads the screen and pastes the reply. Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."

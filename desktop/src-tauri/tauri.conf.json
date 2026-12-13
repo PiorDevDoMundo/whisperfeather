@@ -36,6 +36,23 @@
         "minHeight": 480,
         "visible": false,
         "center": true
+      },
+      {
+        "label": "pill",
+        "title": "Feather",
+        "width": 320,
+        "height": 48,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "focus": false,
+        "visibleOnAllWorkspaces": true
       }
     ],
     "security": {
